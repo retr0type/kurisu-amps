@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<PARAMETERS presetName="Crunch" fix20LeadSet="2.000,5.900,3.700,5.900,8.200,8.300,54.000" fix20CleanSet="4.000,3.000,2.000,7.000,5.000,3.000,54.000">
+  <PARAM id="gain" value="2" />
+  <PARAM id="low" value="5.9" />
+  <PARAM id="mid" value="3.7" />
+  <PARAM id="high" value="5.9" />
+  <PARAM id="resonance" value="8.2" />
+  <PARAM id="presence" value="8.3" />
+  <PARAM id="master" value="5" />
+  <PARAM id="iron" value="1" />
+  <PARAM id="gate" value="54" />
+  <PARAM id="gateon" value="1" />
+  <PARAM id="booston" value="1" />
+  <PARAM id="power" value="1" />
+  <PARAM id="channel" value="0" />
+  <PARAM id="reverb" value="30" />
+  <PARAM id="reverbon" value="1" />
+  <PARAM id="doubon" value="0" />
+  <PARAM id="doubtime" value="7" />
+  <PARAM id="boostdrive" value="-3.5" />
+  <PARAM id="boosttone" value="6" />
+  <PARAM id="boostlevel" value="2" />
+  <PARAM id="compon" value="1" />
+  <PARAM id="compthr" value="-16" />
+  <PARAM id="compratio" value="2" />
+  <PARAM id="compattack" value="15" />
+  <PARAM id="comprelease" value="120" />
+  <PARAM id="compmakeup" value="1" />
+  <PARAM id="choruson" value="0" />
+  <PARAM id="chorusrate" value="0.6" />
+  <PARAM id="chorusdepth" value="0.25" />
+  <PARAM id="chorusmix" value="0.3" />
+  <PARAM id="delayon" value="1" />
+  <PARAM id="delaytime" value="110" />
+  <PARAM id="delayfb" value="0.1" />
+  <PARAM id="delaymix" value="0.12" />
+  <PARAM id="delaysync" value="0" />
+  <PARAM id="delaydiv" value="0" />
+  <PARAM id="reverbdecay" value="5" />
+  <PARAM id="reverbtone" value="7" />
+  <PARAM id="reverbpredelay" value="10" />
+</PARAMETERS>

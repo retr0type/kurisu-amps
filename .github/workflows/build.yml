@@ -1,0 +1,175 @@
+# Kurisu — CI build test harness.
+#
+# What this does:
+#   * workflow_dispatch (the "Run workflow" button) or a push of a
+#     tag like "v*" starts two independent jobs, macOS and Windows.
+#   * Each job checks out this repo, fetches the pinned dependencies
+#     fresh into libs/ (JUCE 8.0.15, NeuralAmpModelerCore at the pin
+#     below, with its Eigen/nlohmann submodules), builds Release with
+#     CMake, packages the installer, computes its SHA-256, and
+#     uploads both as job artifacts.
+#   * On a TAG push only, a third job downloads both installers and
+#     creates a DRAFT GitHub release for the tag with the installers
+#     and both manuals attached and the SHA-256s in the body.
+#     Draft means: nothing is public until a human reviews it and
+#     presses Publish. That human gate is deliberate.
+#
+# Release body: if a RELEASE.md exists at the repo root it is used
+# as the draft's body (the SHA-256 block is appended); otherwise a
+# short placeholder body is generated. For a real release, paste
+# the proper release notes into the draft before publishing.
+#
+# This is a TEST harness (first run: the v1.4.1-test tag). It is
+# honest about what it does, not clever: no caching, no signing
+# (the installers are unsigned, exactly like the local builds), no
+# matrix tricks.
+#
+# Divergences from the local build flow, for the record:
+#   * Local Mac builds go through build-mac.command (Drive mirror
+#     -> ~/KurisuBuild). CI has no mirror: it builds in the
+#     checkout and points the installer script at the build tree
+#     via BUILD_DIR, which build-mac-installer.sh already supports.
+#   * Local Windows builds go through build-windows-all.bat (VS
+#     environment bootstrap, mirror, ISCC). CI uses the runner's
+#     VS 2022 directly and passes /DArtefacts= to Kurisu.iss, the
+#     same define the .bat passes.
+
+name: Build Kurisu
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # the release job creates the draft release
+
+jobs:
+  macos:
+    name: macOS installer
+    runs-on: macos-15 # macos-14 runner image retired 2026-11-02
+    steps:
+      - name: Check out Kurisu
+        uses: actions/checkout@v4
+
+      - name: Fetch JUCE 8.0.15
+        run: git clone --depth 1 --branch 8.0.15 https://github.com/juce-framework/JUCE.git libs/JUCE
+
+      - name: Fetch NeuralAmpModelerCore (pinned, with submodules)
+        run: |
+          git clone https://github.com/sdatkinson/NeuralAmpModelerCore.git libs/NeuralAmpModelerCore
+          git -C libs/NeuralAmpModelerCore checkout 98e6836298529c130241c3a54fc990a2c841f3ec
+          git -C libs/NeuralAmpModelerCore submodule update --init
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Package installer (.pkg)
+        # build-mac-installer.sh locates the artefacts via BUILD_DIR,
+        # stages the manuals from manuals/, self-verifies the .pkg,
+        # and writes dist/<installer>.sha256 next to the package.
+        run: BUILD_DIR="$GITHUB_WORKSPACE/build" bash installers/build-mac-installer.sh
+
+      - name: Upload installer + SHA-256
+        uses: actions/upload-artifact@v4
+        with:
+          name: kurisu-macos
+          path: |
+            dist/*.pkg
+            dist/*.pkg.sha256
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    runs-on: windows-2022
+    steps:
+      - name: Check out Kurisu
+        uses: actions/checkout@v4
+
+      - name: Fetch JUCE 8.0.15
+        shell: bash
+        run: git clone --depth 1 --branch 8.0.15 https://github.com/juce-framework/JUCE.git libs/JUCE
+
+      - name: Fetch NeuralAmpModelerCore (pinned, with submodules)
+        shell: bash
+        run: |
+          git clone https://github.com/sdatkinson/NeuralAmpModelerCore.git libs/NeuralAmpModelerCore
+          git -C libs/NeuralAmpModelerCore checkout 98e6836298529c130241c3a54fc990a2c841f3ec
+          git -C libs/NeuralAmpModelerCore submodule update --init
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+
+      - name: Compile installer (.exe)
+        # Same /DArtefacts= define build-windows-all.bat passes;
+        # Kurisu.iss writes the installer to dist\ and pulls the
+        # manuals from manuals\.
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DArtefacts=$env:GITHUB_WORKSPACE\build\Kurisu_artefacts\Release" installers\Kurisu.iss'
+
+      - name: SHA-256
+        run: |
+          $f = Get-ChildItem dist\*.exe | Select-Object -First 1
+          $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+          "$h  $($f.Name)" | Out-File -Encoding ascii windows-sha256.txt
+          Get-Content windows-sha256.txt
+
+      - name: Upload installer + SHA-256
+        uses: actions/upload-artifact@v4
+        with:
+          name: kurisu-windows
+          path: |
+            dist/*.exe
+            windows-sha256.txt
+          if-no-files-found: error
+
+  release:
+    name: Draft release (tag pushes only)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Kurisu (for the manuals + RELEASE.md)
+        uses: actions/checkout@v4
+
+      - name: Download both installers
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Assemble the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          MAC_HASH="$(awk '{print $1}' artifacts/kurisu-macos/*.sha256)"
+          WIN_HASH="$(awk '{print $1}' artifacts/kurisu-windows/windows-sha256.txt)"
+          if [ -f RELEASE.md ]; then
+            cp RELEASE.md body.md
+          else
+            printf '%s\n' "Kurisu $GITHUB_REF_NAME — CI-built draft. Replace this placeholder with the release notes before publishing." > body.md
+          fi
+          {
+            echo ""
+            echo "**SHA-256**"
+            echo ""
+            echo "- MacOS installer (.pkg): $MAC_HASH"
+            echo "- Windows installer (.exe): $WIN_HASH"
+          } >> body.md
+          gh release create "$GITHUB_REF_NAME" \
+            --draft \
+            --title "Kurisu $GITHUB_REF_NAME" \
+            --notes-file body.md \
+            artifacts/kurisu-macos/*.pkg \
+            artifacts/kurisu-windows/*.exe \
+            manuals/Kurisu-User-Manual-EN.pdf \
+            manuals/Kurisu-User-Manual-JP.pdf

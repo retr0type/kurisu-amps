@@ -1,0 +1,31 @@
+# Kurisu — files that never belong in the repo.
+#
+# Dependencies are NOT vendored here: the build (local or CI)
+# fetches JUCE 8.0.15 and the pinned NeuralAmpModelerCore into
+# libs/ — see README.md, "Building from source".
+libs/
+
+# Build trees and build output, wherever they live.
+build/
+build-*/
+dist/
+*.pkg
+*.exe
+
+# CMake / IDE residue
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+*.xcodeproj/
+*.xcworkspace/
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*~
